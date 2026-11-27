@@ -24,7 +24,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       url: `${siteUrl}/alertas`,
       lastModified: now,
       changeFrequency: "hourly",
-      priority: 0.9,
+      priority: 0.7,
     },
   ];
 
@@ -32,13 +32,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     url: `${siteUrl}/rutas/${city.slug}`,
     lastModified: now,
     changeFrequency: "daily",
-    priority: 0.85,
+    priority: 0.9,
   }));
 
   const routeEntries: MetadataRoute.Sitemap = routes.map((route) => ({
     url: `${siteUrl}/rutas/${route.citySlug}/${route.slug}`,
     lastModified: now,
-    changeFrequency: "weekly",
+    changeFrequency: "daily",
     priority: 0.8,
   }));
 
