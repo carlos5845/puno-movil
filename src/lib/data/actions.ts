@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { isUsingSupabase, resetMemoryStore } from "./runtime";
 import {
   createIncident as createIncidentRecord,
   createLostItem as createLostItemRecord,
@@ -98,4 +99,17 @@ export async function updateIncidentStatus(
   revalidatePath("/admin");
   revalidatePath("/alertas");
   return updated;
+}
+
+export async function resetDemoData(): Promise<{ reset: boolean }> {
+  if (isUsingSupabase()) {
+    return { reset: false };
+  }
+  resetMemoryStore();
+  revalidatePath("/");
+  revalidatePath("/pasajero");
+  revalidatePath("/conductor");
+  revalidatePath("/admin");
+  revalidatePath("/alertas");
+  return { reset: true };
 }

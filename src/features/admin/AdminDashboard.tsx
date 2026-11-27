@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Award,
   BarChart3,
@@ -8,10 +9,12 @@ import {
   Flame,
   Inbox,
   Map as MapIcon,
+  RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -19,9 +22,10 @@ import {
   RegionMap,
   RoadStatusLegend,
 } from "@/features/map";
-import { useLiveIncidents } from "@/features/realtime";
+import { LiveIndicator, useLiveIncidents } from "@/features/realtime";
 import { INCIDENT_TYPE_LABELS, TRANSPORT_TYPE_LABELS } from "@/lib/constants";
 import {
+  resetDemoData,
   updateIncidentStatus,
   updateLostItemStatus,
   updateReportStatus,
@@ -76,6 +80,7 @@ export type AdminDashboardProps = {
   initialIncidents: Incident[];
   driverStats: DriverStats[];
   companyStats: CompanyStats[];
+  usingSupabase?: boolean;
 };
 
 export function AdminDashboard({
@@ -90,7 +95,10 @@ export function AdminDashboard({
   initialIncidents,
   driverStats,
   companyStats,
+  usingSupabase = false,
 }: AdminDashboardProps) {
+  const router = useRouter();
+  const [resetting, setResetting] = useState(false);
   const [filters, setFilters] = useState<AdminFilters>({
     citySlug: "all",
     companyId: "all",
@@ -103,7 +111,11 @@ export function AdminDashboard({
   >({});
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
-  const { incidents: liveRawIncidents } = useLiveIncidents(initialIncidents);
+  const {
+    incidents: liveRawIncidents,
+    connected,
+    mode,
+  } = useLiveIncidents(initialIncidents);
   const initialIncidentIds = useMemo(
     () => new Set(initialIncidents.map((i) => i.id)),
     [initialIncidents],
@@ -267,14 +279,31 @@ export function AdminDashboard({
     }
   }
 
+  async function handleResetDemo() {
+    setResetting(true);
+    try {
+      await resetDemoData();
+      setStatusOverrides({});
+      toast.success("Datos de demostración restaurados al estado inicial.");
+      router.refresh();
+    } catch {
+      toast.error("No se pudo reiniciar la demo.");
+    } finally {
+      setResetting(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       {/* Encabezado y filtros globales */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Panel Administrativo · Región Puno
-          </h1>
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">
+              Panel Administrativo · Región Puno
+            </h1>
+            <LiveIndicator connected={connected} mode={mode} />
+          </div>
           <p className="text-sm text-muted-foreground">
             Monitoreo en vivo, atención de reportes, mapa de calor y desempeño
             de flotas.
@@ -282,6 +311,20 @@ export function AdminDashboard({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-2">
+          {!usingSupabase ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={resetting}
+              onClick={() => void handleResetDemo()}
+              title="Restaurar los datos semilla locales de demostración"
+              className="h-9 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <RotateCcw className="size-3.5" aria-hidden="true" />
+              {resetting ? "Reiniciando..." : "Reiniciar demo"}
+            </Button>
+          ) : null}
           <Filter
             className="ml-1 size-4 text-muted-foreground"
             aria-hidden="true"

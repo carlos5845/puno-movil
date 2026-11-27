@@ -65,6 +65,10 @@ export function getMemoryStore(): MemoryStore {
   return globalForStore.__punomovilMemoryStore;
 }
 
+export function resetMemoryStore(): void {
+  globalForStore.__punomovilMemoryStore = undefined;
+}
+
 export function generateId(prefix: string): string {
   const randomPart =
     typeof crypto !== "undefined" && "randomUUID" in crypto

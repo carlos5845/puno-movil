@@ -14,6 +14,7 @@ import {
   getReports,
   getRoutes,
   getVehicles,
+  isUsingSupabase,
 } from "@/lib/data";
 
 export const metadata: Metadata = {
@@ -64,6 +65,7 @@ async function AdminContent() {
       initialIncidents={incidents}
       driverStats={driverStats}
       companyStats={companyStats}
+      usingSupabase={isUsingSupabase()}
     />
   );
 }

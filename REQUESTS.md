@@ -1,19 +1,14 @@
 # Pedidos entre agentes (`REQUESTS.md`)
 
-Registro de dependencias o mejoras solicitadas al núcleo (M0) o a otros módulos.
+Registro de dependencias e integraciones resueltas entre los módulos M0–M7.
 
-## Resueltos al preparar M2 (Pasajero)
-- `src/lib/schemas.ts`: creado re-exportando los esquemas Zod desde `src/lib/types.ts` (sin modificar `types.ts`).
-- `src/lib/data/actions.ts`: creadas las Server Actions (`"use server"`) para `createRating`, `createPassengerReport`, `createLostItem`, `updateLostItemStatus`, `createIncident`, `updateIncidentStatus` y `updateReportStatus`.
-- `src/components/shared/StarRating.tsx`: componente compartido de estrellas 1–5 (interactivo y solo lectura).
-- `src/app/robots.ts`: agregado `/viaje` a `disallow`.
-- `src/features/realtime/index.ts` y `src/features/ai/index.ts`: agregados placeholders tipados mínimos (`useLiveIncidents`, `classifyText`, `VoiceInputButton`, `AIClassificationBadge`) para permitir compilación limpia de M2 hasta que M6 los reemplace con su implementación completa.
-- `@yudiel/react-qr-scanner@2.6.0`: instalado con versión exacta en `package.json`.
-
-## Pendientes para M6 (IA y Tiempo Real)
-- Reemplazar los placeholders en `src/features/ai/index.ts` (`classifyText`, `useSpeechToText`, `VoiceInputButton`, `AIClassificationBadge`) y `src/features/realtime/index.ts` (`useLiveIncidents`, `publishIncidentEvent`) respetando las firmas ya consumidas por M2 y M4.
-
-## Resueltos al preparar M4 (Conductor)
-- `src/lib/store.ts`: agregado `driverVehicleId` y `setDriverVehicleId` (persistido en Zustand) para recordar la unidad seleccionada por el conductor.
-- `src/features/realtime/index.ts`: agregado `publishIncidentEvent` con `BroadcastChannel` local para difusión entre pestañas mientras M6 integra Supabase Realtime.
-- `src/features/ai/index.ts`: agregado placeholder `useSpeechToText`.
+## Estado final (P7 · Integración completada)
+- ✅ `src/lib/schemas.ts`: creado re-exportando los esquemas Zod desde `src/lib/types.ts`.
+- ✅ `src/lib/data/actions.ts`: creadas las Server Actions (`"use server"`) para todas las mutaciones + `resetDemoData()` para modo local.
+- ✅ `src/lib/store.ts`: agregado `driverVehicleId` persistido en Zustand para M4.
+- ✅ `src/components/shared/StarRating.tsx`: componente compartido 1–5 estrellas usado por M2, M3, M4 y M5.
+- ✅ `src/features/ai/*` y `src/app/api/ai/clasificar/route.ts`: implementación completa de M6 (LLM + reglas + Web Speech API) reemplazando todos los placeholders.
+- ✅ `src/features/realtime/*`: implementación completa de M6 (Supabase Realtime `postgres_changes` + `broadcast` + `BroadcastChannel` + `LiveIndicator`) integrada en M2, M4 y M5.
+- ✅ `src/app/robots.ts`: bloquea `/pasajero`, `/conductor`, `/admin`, `/api` y `/viaje`.
+- ✅ Paquetes QR fijados con versión exacta: `@yudiel/react-qr-scanner@2.6.0` y `qrcode.react@4.2.0`.
+- ✅ Páginas de despliegue y demo listas: `not-found.tsx`, `error.tsx`, `/dev/mapa`, `/dev/tiempo-real`, `/dev/qr`, `DEMO.md` y `README.md`.
