@@ -2,6 +2,25 @@ import type { AIClassification, ReportCategory, Severity } from "@/lib/types";
 
 export { AIClassificationBadge, VoiceInputButton } from "./placeholders";
 
+export type SpeechToTextState = {
+  supported: boolean;
+  listening: boolean;
+  transcript: string;
+  start: () => void;
+  stop: () => void;
+};
+
+/** Placeholder temporal: será reemplazado por el Agente M6 con Web Speech API. */
+export function useSpeechToText(): SpeechToTextState {
+  return {
+    supported: false,
+    listening: false,
+    transcript: "",
+    start: () => {},
+    stop: () => {},
+  };
+}
+
 /**
  * Placeholder temporal con respaldo heurístico para M6 (IA).
  * Será reemplazado por el Agente M6 con POST /api/ai/clasificar y Web Speech API.

@@ -11,4 +11,9 @@ Registro de dependencias o mejoras solicitadas al núcleo (M0) o a otros módulo
 - `@yudiel/react-qr-scanner@2.6.0`: instalado con versión exacta en `package.json`.
 
 ## Pendientes para M6 (IA y Tiempo Real)
-- Reemplazar los placeholders en `src/features/ai/index.ts` (`classifyText`, `VoiceInputButton`, `AIClassificationBadge`) y `src/features/realtime/index.ts` (`useLiveIncidents`) respetando las firmas ya consumidas por M2.
+- Reemplazar los placeholders en `src/features/ai/index.ts` (`classifyText`, `useSpeechToText`, `VoiceInputButton`, `AIClassificationBadge`) y `src/features/realtime/index.ts` (`useLiveIncidents`, `publishIncidentEvent`) respetando las firmas ya consumidas por M2 y M4.
+
+## Resueltos al preparar M4 (Conductor)
+- `src/lib/store.ts`: agregado `driverVehicleId` y `setDriverVehicleId` (persistido en Zustand) para recordar la unidad seleccionada por el conductor.
+- `src/features/realtime/index.ts`: agregado `publishIncidentEvent` con `BroadcastChannel` local para difusión entre pestañas mientras M6 integra Supabase Realtime.
+- `src/features/ai/index.ts`: agregado placeholder `useSpeechToText`.
