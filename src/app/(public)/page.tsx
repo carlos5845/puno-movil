@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -16,6 +17,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { APP_NAME, APP_TAGLINE } from "@/lib/constants";
 import { getCities, getIncidents, getRoutes, isUsingSupabase } from "@/lib/data";
 
@@ -49,7 +51,7 @@ const ROLE_CARDS = [
   },
 ] as const;
 
-export default async function LandingPage() {
+async function LandingContent() {
   const [cities, routes, incidents] = await Promise.all([
     getCities(),
     getRoutes(),
@@ -224,5 +226,24 @@ export default async function LandingPage() {
         </div>
       </section>
     </div>
+  );
+}
+
+export default function LandingPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-6xl space-y-6 px-4 py-10 sm:px-6">
+          <Skeleton className="h-64 w-full rounded-2xl" />
+          <div className="grid gap-4 md:grid-cols-3">
+            <Skeleton className="h-44 rounded-xl" />
+            <Skeleton className="h-44 rounded-xl" />
+            <Skeleton className="h-44 rounded-xl" />
+          </div>
+        </div>
+      }
+    >
+      <LandingContent />
+    </Suspense>
   );
 }
