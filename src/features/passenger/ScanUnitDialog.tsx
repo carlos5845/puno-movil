@@ -828,18 +828,25 @@ export function ScanUnitDialog({
 
                 <div className="space-y-1.5">
                   <Label htmlFor="report-photo">
-                    Foto de evidencia (opcional, máx. 1 MB)
+                    Foto de evidencia (opcional: PNG, JPG, WebP, GIF o cámara)
                   </Label>
                   <Input
                     id="report-photo"
                     type="file"
-                    accept="image/*"
-                    capture="environment"
+                    accept="image/png,image/jpeg,image/webp,image/gif,image/*"
                     onChange={(e) =>
                       void handlePhotoUpload(e.target.files?.[0], "report")
                     }
                     className="h-11"
                   />
+                  {reportPhoto ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={reportPhoto}
+                      alt="Vista previa de evidencia"
+                      className="max-h-32 rounded-lg border border-border object-cover"
+                    />
+                  ) : null}
                 </div>
 
                 <Button
@@ -940,17 +947,25 @@ export function ScanUnitDialog({
 
                     <div className="space-y-1.5">
                       <Label htmlFor="lost-photo">
-                        Foto referencial (opcional, máx. 1 MB)
+                        Foto referencial (opcional: PNG, JPG, WebP, GIF)
                       </Label>
                       <Input
                         id="lost-photo"
                         type="file"
-                        accept="image/*"
+                        accept="image/png,image/jpeg,image/webp,image/gif,image/*"
                         onChange={(e) =>
                           void handlePhotoUpload(e.target.files?.[0], "lost")
                         }
                         className="h-11"
                       />
+                      {lostPhoto ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={lostPhoto}
+                          alt="Vista previa del objeto"
+                          className="max-h-32 rounded-lg border border-border object-cover"
+                        />
+                      ) : null}
                     </div>
 
                     <Button

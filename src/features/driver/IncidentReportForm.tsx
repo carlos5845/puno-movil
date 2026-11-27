@@ -112,6 +112,7 @@ export function IncidentReportForm({
   );
   const [locatingGps, setLocatingGps] = useState(false);
   const [usingRealGps, setUsingRealGps] = useState(false);
+  const [processingPhoto, setProcessingPhoto] = useState(false);
   const [photoDataUrl, setPhotoDataUrl] = useState<string>("");
   const [photoName, setPhotoName] = useState<string | null>(null);
 
@@ -405,38 +406,49 @@ export function IncidentReportForm({
       {/* Foto opcional */}
       {!drivingMode ? (
         <div className="space-y-1.5">
-          <Label htmlFor="driver-inc-photo">Foto opcional</Label>
+          <Label htmlFor="driver-inc-photo">
+            Foto opcional (PNG, JPG, WebP, GIF o cámara)
+          </Label>
           <Input
             id="driver-inc-photo"
             type="file"
-            accept="image/*"
-            capture="environment"
+            accept="image/png,image/jpeg,image/webp,image/gif,image/*"
             onChange={async (e) => {
               const file = e.target.files?.[0];
               if (!file) {
                 setPhotoDataUrl("");
                 setPhotoName(null);
+                form.setValue("photoUrl", "");
                 return;
               }
+              setProcessingPhoto(true);
               try {
                 const compressed = await compressImageToDataUrl(file);
                 setPhotoDataUrl(compressed);
                 setPhotoName(file.name);
-                toast.success("Foto adjuntada correctamente.");
+                form.setValue("photoUrl", compressed, { shouldValidate: true });
+                toast.success("Foto lista para enviarse.");
               } catch (err) {
                 toast.error(
                   err instanceof Error
                     ? err.message
                     : "No se pudo procesar la foto.",
                 );
+              } finally {
+                setProcessingPhoto(false);
               }
             }}
             className="h-12"
           />
+          {processingPhoto ? (
+            <p className="text-xs font-medium text-primary">
+              Procesando imagen...
+            </p>
+          ) : null}
           {photoDataUrl ? (
             <div className="space-y-1">
               <p className="text-xs text-muted-foreground">
-                Adjuntada: {photoName ?? "Foto de cámara"}
+                Adjuntada: {photoName ?? "Imagen"}
               </p>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -464,11 +476,15 @@ export function IncidentReportForm({
         <Button
           type="submit"
           variant="destructive"
-          disabled={form.formState.isSubmitting}
+          disabled={form.formState.isSubmitting || processingPhoto}
           className="min-h-14 flex-[2] gap-2 text-base font-bold"
         >
           <Send className="size-5" aria-hidden="true" />
-          {form.formState.isSubmitting ? "Enviando..." : "Enviar alerta"}
+          {processingPhoto
+            ? "Procesando foto..."
+            : form.formState.isSubmitting
+              ? "Enviando..."
+              : "Enviar alerta"}
         </Button>
       </div>
     </form>

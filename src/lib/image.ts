@@ -1,15 +1,22 @@
 /**
- * Comprime y redimensiona una foto de cámara o galería en el cliente
- * a JPEG <= 960px para que siempre quepa dentro del límite de Server Actions (< 1 MB)
- * y se guarde rápido en Supabase o en el almacén local.
+ * Acepta cualquier formato de imagen (PNG, JPG, JPEG, WebP, GIF, BMP, AVIF, etc.),
+ * la redimensiona en el navegador a <= 960px y la devuelve como Data URL lista
+ * para guardarse en Supabase o en el almacén local sin exceder el límite de Server Actions.
  */
+const IMAGE_EXT_REGEX = /\.(png|jpe?g|webp|gif|bmp|avif|svg|heic|heif)$/i;
+
 export async function compressImageToDataUrl(
   file: File,
   maxWidth = 960,
-  quality = 0.76,
+  quality = 0.78,
 ): Promise<string> {
-  if (!file.type.startsWith("image/")) {
-    throw new Error("Selecciona una imagen válida (JPG, PNG o WebP).");
+  const isImageByMime = file.type.startsWith("image/");
+  const isImageByExt = IMAGE_EXT_REGEX.test(file.name);
+
+  if (!isImageByMime && !isImageByExt) {
+    throw new Error(
+      "Formato no soportado. Usa PNG, JPG, JPEG, WebP o GIF.",
+    );
   }
 
   const rawDataUrl = await new Promise<string>((resolve, reject) => {
@@ -22,8 +29,8 @@ export async function compressImageToDataUrl(
     reader.readAsDataURL(file);
   });
 
-  // Si ya pesa menos de 180 KB, devolver tal cual
-  if (rawDataUrl.length < 240_000) {
+  // Si es GIF animado o ya pesa poco (< 300 KB), conservar formato original (PNG/JPG/WebP/GIF)
+  if (file.type === "image/gif" || rawDataUrl.length < 400_000) {
     return rawDataUrl;
   }
 
@@ -44,7 +51,19 @@ export async function compressImageToDataUrl(
       }
 
       ctx.drawImage(img, 0, 0, targetW, targetH);
-      const compressed = canvas.toDataURL("image/jpeg", quality);
+      const outputMime =
+        file.type === "image/png" ? "image/png" : "image/jpeg";
+      const compressed =
+        outputMime === "image/png"
+          ? canvas.toDataURL("image/png")
+          : canvas.toDataURL("image/jpeg", quality);
+
+      // Si el PNG comprimido sigue siendo muy pesado (> 700 KB), convertir a JPEG
+      if (compressed.length > 900_000) {
+        resolve(canvas.toDataURL("image/jpeg", quality));
+        return;
+      }
+
       resolve(compressed);
     };
     img.onerror = () => resolve(rawDataUrl);
