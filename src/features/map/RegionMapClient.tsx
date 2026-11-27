@@ -1,43 +1,16 @@
 "use client";
 
 import "maplibre-gl/dist/maplibre-gl.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import MapLibreMap, {
-  GeolocateControl,
-  Layer,
-  NavigationControl,
-  Popup,
-  ScaleControl,
-  Source,
-  type MapLayerMouseEvent,
-  type MapRef,
-} from "react-map-gl/maplibre";
+import { useEffect, useMemo, useRef, useState } from "react";
+import * as maplibregl from "maplibre-gl";
 import type {
   GeoJSONSource,
   Map as MapLibreInstance,
+  MapGeoJSONFeature,
+  MapMouseEvent,
+  Popup as MapLibrePopup,
   StyleSpecification,
 } from "maplibre-gl";
-
-type GeoPoint = {
-  type: "Point";
-  coordinates: [number, number];
-};
-
-type GeoLineString = {
-  type: "LineString";
-  coordinates: [number, number][];
-};
-
-type Feature<G, P> = {
-  type: "Feature";
-  geometry: G;
-  properties: P;
-};
-
-type FeatureCollection<G, P> = {
-  type: "FeatureCollection";
-  features: Feature<G, P>[];
-};
 import {
   INCIDENT_TYPE_LABELS,
   PUNO_REGION_CENTER,
@@ -76,6 +49,27 @@ const OSM_FALLBACK_STYLE: StyleSpecification = {
       maxzoom: 19,
     },
   ],
+};
+
+type GeoPoint = {
+  type: "Point";
+  coordinates: [number, number];
+};
+
+type GeoLineString = {
+  type: "LineString";
+  coordinates: [number, number][];
+};
+
+type Feature<G, P> = {
+  type: "Feature";
+  geometry: G;
+  properties: P;
+};
+
+type FeatureCollection<G, P> = {
+  type: "FeatureCollection";
+  features: Feature<G, P>[];
 };
 
 type RouteFeatureProps = {
@@ -118,33 +112,13 @@ type IncidentFeatureProps = {
   createdAt: string;
 };
 
-type ActivePopup =
-  | {
-      kind: "stop";
-      lng: number;
-      lat: number;
-      name: string;
-      order: number;
-      routeCode: string;
-    }
-  | {
-      kind: "incident";
-      lng: number;
-      lat: number;
-      type: Incident["type"];
-      severity: Severity;
-      description: string;
-      createdAt: string;
-    }
-  | {
-      kind: "vehicle";
-      lng: number;
-      lat: number;
-      vehicleId: string;
-      code: string;
-      speedKmh: number;
-      transportType: TransportType;
-    };
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 
 function iconForTransport(type: TransportType): string {
   if (type === "lacustre") return "vehicle-lancha";
@@ -158,67 +132,57 @@ function createVehicleCanvasIcon(
   fill: string,
   shape: "combi" | "bus" | "lancha",
 ): ImageData {
-  const size = 40;
+  const size = 44;
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    return new ImageData(size, size);
-  }
+  if (!ctx) return new ImageData(size, size);
 
   ctx.clearRect(0, 0, size, size);
-
-  // Sombra sutil
   ctx.save();
-  ctx.shadowColor = "rgba(15, 23, 42, 0.35)";
+  ctx.shadowColor = "rgba(15, 23, 42, 0.4)";
   ctx.shadowBlur = 4;
   ctx.shadowOffsetY = 1;
 
   if (shape === "lancha") {
-    // Casco puntiagudo apuntando al norte (0°)
     ctx.beginPath();
-    ctx.moveTo(20, 4);
-    ctx.lineTo(31, 18);
-    ctx.lineTo(28, 34);
-    ctx.lineTo(12, 34);
-    ctx.lineTo(9, 18);
+    ctx.moveTo(22, 4);
+    ctx.lineTo(34, 19);
+    ctx.lineTo(31, 37);
+    ctx.lineTo(13, 37);
+    ctx.lineTo(10, 19);
     ctx.closePath();
     ctx.fillStyle = fill;
     ctx.fill();
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 3;
     ctx.strokeStyle = "#ffffff";
     ctx.stroke();
   } else {
-    // Cuerpo de combi o bus con flecha frontal al norte
-    const w = shape === "bus" ? 18 : 16;
-    const h = shape === "bus" ? 26 : 22;
+    const w = shape === "bus" ? 20 : 18;
+    const h = shape === "bus" ? 28 : 24;
     const x = (size - w) / 2;
     const y = (size - h) / 2 + 2;
-    const r = 5;
-
     ctx.beginPath();
-    ctx.roundRect(x, y, w, h, r);
+    ctx.roundRect(x, y, w, h, 6);
     ctx.fillStyle = fill;
     ctx.fill();
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 3;
     ctx.strokeStyle = "#ffffff";
     ctx.stroke();
 
-    // Puntero direccional hacia adelante (arriba)
     ctx.beginPath();
-    ctx.moveTo(20, 3);
-    ctx.lineTo(25, 10);
-    ctx.lineTo(15, 10);
+    ctx.moveTo(22, 3);
+    ctx.lineTo(28, 11);
+    ctx.lineTo(16, 11);
     ctx.closePath();
     ctx.fillStyle = "#f59e0b";
     ctx.fill();
   }
   ctx.restore();
 
-  // Parabrisas blanco interior
-  ctx.fillStyle = "rgba(255,255,255,0.85)";
-  ctx.fillRect(15, 13, 10, 4);
+  ctx.fillStyle = "rgba(255,255,255,0.9)";
+  ctx.fillRect(16, 14, 12, 4);
 
   return ctx.getImageData(0, 0, size, size);
 }
@@ -244,39 +208,34 @@ function buildVehiclesGeoJson(
   vehicles: VehiclePosition[],
   routeTypeById: Map<string, TransportType>,
 ): FeatureCollection<GeoPoint, VehicleFeatureProps> {
-  const features: Feature<GeoPoint, VehicleFeatureProps>[] = vehicles.map((v) => {
-    const tType =
-      v.transportType ?? routeTypeById.get(v.routeId) ?? "urbano";
-    return {
-      type: "Feature",
-      geometry: {
-        type: "Point",
-        coordinates: [v.lng, v.lat],
-      },
-      properties: {
-        vehicleId: v.vehicleId,
-        routeId: v.routeId,
-        bearing: v.bearing,
-        speedKmh: v.speedKmh,
-        icon: iconForTransport(tType),
-        code: v.code ?? v.vehicleId,
-        transportType: tType,
-      },
-    };
-  });
-
-  return { type: "FeatureCollection", features };
+  return {
+    type: "FeatureCollection",
+    features: vehicles.map((v) => {
+      const tType = v.transportType ?? routeTypeById.get(v.routeId) ?? "urbano";
+      return {
+        type: "Feature",
+        geometry: {
+          type: "Point",
+          coordinates: [v.lng, v.lat],
+        },
+        properties: {
+          vehicleId: v.vehicleId,
+          routeId: v.routeId,
+          bearing: v.bearing,
+          speedKmh: v.speedKmh,
+          icon: iconForTransport(tType),
+          code: v.code ?? v.vehicleId,
+          transportType: tType,
+        },
+      };
+    }),
+  };
 }
 
 function lerpAngle(from: number, to: number, t: number): number {
   const diff = (((to - from + 540) % 360) - 180);
   return (from + diff * t + 360) % 360;
 }
-
-const EMPTY_VEHICLES_FC: FeatureCollection<GeoPoint, VehicleFeatureProps> = {
-  type: "FeatureCollection",
-  features: [],
-};
 
 export default function RegionMapClient({
   routes,
@@ -293,14 +252,21 @@ export default function RegionMapClient({
   onMapClick,
   className,
 }: RegionMapProps) {
-  const mapRef = useRef<MapRef | null>(null);
-  const [mapLoaded, setMapLoaded] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<MapLibreInstance | null>(null);
+  const popupRef = useRef<MapLibrePopup | null>(null);
+
+  const [mapReady, setMapReady] = useState(false);
   const [useFallbackStyle, setUseFallbackStyle] = useState(false);
-  const [popup, setPopup] = useState<ActivePopup | null>(null);
-  const [cursor, setCursor] = useState<"grab" | "pointer">("grab");
 
   const prevVehiclesRef = useRef<Map<string, VehiclePosition>>(new Map());
   const animFrameRef = useRef<number | null>(null);
+
+  // Refs de callbacks para evitar recrear el mapa si cambian los handlers
+  const callbacksRef = useRef({ onVehicleClick, onStopClick, onMapClick });
+  useEffect(() => {
+    callbacksRef.current = { onVehicleClick, onStopClick, onMapClick };
+  }, [onMapClick, onStopClick, onVehicleClick]);
 
   const routeTypeById = useMemo(() => {
     const m = new Map<string, TransportType>();
@@ -319,46 +285,47 @@ export default function RegionMapClient({
     FeatureCollection<GeoLineString, RouteFeatureProps>
   >(() => {
     const hasSelection = Boolean(selectedRouteId);
-    const features: Feature<GeoLineString, RouteFeatureProps>[] = routes
-      .filter((r) => r.path.length >= 2)
-      .map((route) => {
-        const status = showRoadStatus
-          ? computeRoadStatus(route, incidents)
-          : "libre";
+    return {
+      type: "FeatureCollection",
+      features: routes
+        .filter((r) => r.path.length >= 2)
+        .map((route) => {
+          const status = showRoadStatus
+            ? computeRoadStatus(route, incidents)
+            : "libre";
 
-        let color = route.color;
-        let dashed = route.type === "lacustre";
+          let color = route.color;
+          let dashed = route.type === "lacustre";
 
-        if (showRoadStatus) {
-          if (status === "bloqueada") {
-            color = "#DC2626";
-            dashed = true;
-          } else if (status === "riesgo") {
-            color = "#D97706";
+          if (showRoadStatus) {
+            if (status === "bloqueada") {
+              color = "#DC2626";
+              dashed = true;
+            } else if (status === "riesgo") {
+              color = "#D97706";
+            }
           }
-        }
 
-        const selected = selectedRouteId === route.id;
+          const selected = selectedRouteId === route.id;
 
-        return {
-          type: "Feature",
-          geometry: {
-            type: "LineString",
-            coordinates: route.path,
-          },
-          properties: {
-            id: route.id,
-            code: route.code,
-            name: route.name,
-            color,
-            dashed,
-            selected,
-            dimmed: hasSelection && !selected,
-          },
-        };
-      });
-
-    return { type: "FeatureCollection", features };
+          return {
+            type: "Feature",
+            geometry: {
+              type: "LineString",
+              coordinates: route.path,
+            },
+            properties: {
+              id: route.id,
+              code: route.code,
+              name: route.name,
+              color,
+              dashed,
+              selected,
+              dimmed: hasSelection && !selected,
+            },
+          };
+        }),
+    };
   }, [incidents, routes, selectedRouteId, showRoadStatus]);
 
   const stopsGeoJson = useMemo<FeatureCollection<GeoPoint, StopFeatureProps>>(
@@ -392,8 +359,9 @@ export default function RegionMapClient({
   const incidentsGeoJson = useMemo<
     FeatureCollection<GeoPoint, IncidentFeatureProps>
   >(() => {
-    const features: Feature<GeoPoint, IncidentFeatureProps>[] = incidents.map(
-      (inc) => ({
+    return {
+      type: "FeatureCollection",
+      features: incidents.map((inc) => ({
         type: "Feature",
         geometry: {
           type: "Point",
@@ -409,15 +377,495 @@ export default function RegionMapClient({
           active: inc.status !== "resuelto",
           createdAt: inc.createdAt,
         },
-      }),
-    );
-    return { type: "FeatureCollection", features };
+      })),
+    };
   }, [incidents]);
+
+  const latestDataRef = useRef({
+    routesGeoJson,
+    stopsGeoJson,
+    incidentsGeoJson,
+    vehicles,
+    routeTypeById,
+    showStops,
+    showHeatmap,
+    focus,
+    routes,
+    selectedRouteId,
+  });
+
+  useEffect(() => {
+    latestDataRef.current = {
+      routesGeoJson,
+      stopsGeoJson,
+      incidentsGeoJson,
+      vehicles,
+      routeTypeById,
+      showStops,
+      showHeatmap,
+      focus,
+      routes,
+      selectedRouteId,
+    };
+  }, [
+    focus,
+    incidentsGeoJson,
+    routeTypeById,
+    routes,
+    routesGeoJson,
+    selectedRouteId,
+    showHeatmap,
+    showStops,
+    stopsGeoJson,
+    vehicles,
+  ]);
+
+  // Inicialización nativa de MapLibre GL JS (sin react-map-gl Source/Layer)
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const initialFocus = latestDataRef.current.focus;
+    const initialCenter: [number, number] =
+      initialFocus && initialFocus !== "routes"
+        ? [initialFocus.lng, initialFocus.lat]
+        : [PUNO_REGION_CENTER.lng, PUNO_REGION_CENTER.lat];
+    const initialZoom =
+      initialFocus && initialFocus !== "routes"
+        ? (initialFocus.zoom ?? 13.5)
+        : 12;
+
+    const map = new maplibregl.Map({
+      container,
+      style: useFallbackStyle ? OSM_FALLBACK_STYLE : OPENFREEMAP_STYLE,
+      center: initialCenter,
+      zoom: initialZoom,
+      minZoom: 6,
+      maxZoom: 18,
+      pitchWithRotate: false,
+      dragRotate: false,
+    });
+
+    mapRef.current = map;
+
+    map.addControl(
+      new maplibregl.NavigationControl({ showCompass: false }),
+      "top-right",
+    );
+    map.addControl(
+      new maplibregl.GeolocateControl({
+        trackUserLocation: false,
+        showAccuracyCircle: false,
+      }),
+      "top-right",
+    );
+    map.addControl(
+      new maplibregl.ScaleControl({ unit: "metric" }),
+      "bottom-left",
+    );
+
+    let loadedOnce = false;
+
+    const setupLayers = () => {
+      loadedOnce = true;
+      registerVehicleIcons(map);
+      const snapshot = latestDataRef.current;
+
+      // 1. Rutas
+      if (!map.getSource("routes-source")) {
+        map.addSource("routes-source", {
+          type: "geojson",
+          data: snapshot.routesGeoJson,
+        });
+      }
+      if (!map.getLayer("routes-casing-layer")) {
+        map.addLayer({
+          id: "routes-casing-layer",
+          type: "line",
+          source: "routes-source",
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": "#FFFFFF",
+            "line-width": [
+              "case",
+              ["boolean", ["get", "selected"], false],
+              11,
+              8,
+            ],
+            "line-opacity": [
+              "case",
+              ["boolean", ["get", "dimmed"], false],
+              0.25,
+              0.92,
+            ],
+          },
+        });
+      }
+      if (!map.getLayer("routes-solid-layer")) {
+        map.addLayer({
+          id: "routes-solid-layer",
+          type: "line",
+          source: "routes-source",
+          filter: ["==", ["get", "dashed"], false],
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": ["get", "color"],
+            "line-width": [
+              "case",
+              ["boolean", ["get", "selected"], false],
+              7.5,
+              5,
+            ],
+            "line-opacity": [
+              "case",
+              ["boolean", ["get", "dimmed"], false],
+              0.35,
+              0.96,
+            ],
+          },
+        });
+      }
+      if (!map.getLayer("routes-dashed-layer")) {
+        map.addLayer({
+          id: "routes-dashed-layer",
+          type: "line",
+          source: "routes-source",
+          filter: ["==", ["get", "dashed"], true],
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": ["get", "color"],
+            "line-width": [
+              "case",
+              ["boolean", ["get", "selected"], false],
+              7.5,
+              5,
+            ],
+            "line-dasharray": [2.2, 1.8],
+            "line-opacity": [
+              "case",
+              ["boolean", ["get", "dimmed"], false],
+              0.35,
+              0.98,
+            ],
+          },
+        });
+      }
+
+      // 2. Paraderos
+      if (!map.getSource("stops-source")) {
+        map.addSource("stops-source", {
+          type: "geojson",
+          data: snapshot.stopsGeoJson,
+        });
+      }
+      if (!map.getLayer("stops-layer")) {
+        map.addLayer({
+          id: "stops-layer",
+          type: "circle",
+          source: "stops-source",
+          layout: {
+            visibility: snapshot.showStops ? "visible" : "none",
+          },
+          paint: {
+            "circle-radius": [
+              "case",
+              ["boolean", ["get", "highlighted"], false],
+              8,
+              5,
+            ],
+            "circle-color": [
+              "case",
+              ["boolean", ["get", "highlighted"], false],
+              "#F59E0B",
+              "#FFFFFF",
+            ],
+            "circle-stroke-width": 2.5,
+            "circle-stroke-color": "#0E7490",
+          },
+        });
+      }
+
+      // 3. Incidentes + Heatmap
+      if (!map.getSource("incidents-source")) {
+        map.addSource("incidents-source", {
+          type: "geojson",
+          data: snapshot.incidentsGeoJson,
+        });
+      }
+      if (!map.getLayer("incidents-heatmap-layer")) {
+        map.addLayer({
+          id: "incidents-heatmap-layer",
+          type: "heatmap",
+          source: "incidents-source",
+          layout: {
+            visibility: snapshot.showHeatmap ? "visible" : "none",
+          },
+          paint: {
+            "heatmap-weight": ["get", "weight"],
+            "heatmap-intensity": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              7,
+              1,
+              14,
+              2.5,
+            ],
+            "heatmap-radius": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              7,
+              22,
+              14,
+              42,
+            ],
+            "heatmap-opacity": 0.78,
+            "heatmap-color": [
+              "interpolate",
+              ["linear"],
+              ["heatmap-density"],
+              0,
+              "rgba(14, 116, 144, 0)",
+              0.25,
+              "rgba(14, 165, 233, 0.55)",
+              0.5,
+              "rgba(245, 158, 11, 0.75)",
+              0.75,
+              "rgba(234, 88, 12, 0.85)",
+              1,
+              "rgba(220, 38, 38, 0.95)",
+            ],
+          },
+        });
+      }
+      if (!map.getLayer("incidents-pulse-layer")) {
+        map.addLayer({
+          id: "incidents-pulse-layer",
+          type: "circle",
+          source: "incidents-source",
+          filter: ["==", ["get", "active"], true],
+          paint: {
+            "circle-radius": 14,
+            "circle-color": ["get", "color"],
+            "circle-opacity": 0.4,
+          },
+        });
+      }
+      if (!map.getLayer("incidents-layer")) {
+        map.addLayer({
+          id: "incidents-layer",
+          type: "circle",
+          source: "incidents-source",
+          paint: {
+            "circle-radius": [
+              "case",
+              ["boolean", ["get", "active"], true],
+              10,
+              6,
+            ],
+            "circle-color": ["get", "color"],
+            "circle-opacity": [
+              "case",
+              ["boolean", ["get", "active"], true],
+              1,
+              0.5,
+            ],
+            "circle-stroke-width": 3,
+            "circle-stroke-color": "#FFFFFF",
+          },
+        });
+      }
+
+      // 4. Vehículos simulados
+      const initialVehiclesFc = buildVehiclesGeoJson(
+        snapshot.vehicles,
+        snapshot.routeTypeById,
+      );
+      if (!map.getSource("vehicles-source")) {
+        map.addSource("vehicles-source", {
+          type: "geojson",
+          data: initialVehiclesFc,
+        });
+      }
+      if (!map.getLayer("vehicles-halo-layer")) {
+        map.addLayer({
+          id: "vehicles-halo-layer",
+          type: "circle",
+          source: "vehicles-source",
+          paint: {
+            "circle-radius": 13,
+            "circle-color": "#0E7490",
+            "circle-opacity": 0.25,
+            "circle-stroke-width": 1.8,
+            "circle-stroke-color": "#0E7490",
+            "circle-stroke-opacity": 0.65,
+          },
+        });
+      }
+      if (!map.getLayer("vehicles-layer")) {
+        map.addLayer({
+          id: "vehicles-layer",
+          type: "symbol",
+          source: "vehicles-source",
+          layout: {
+            "icon-image": ["get", "icon"],
+            "icon-size": 1.05,
+            "icon-rotate": ["get", "bearing"],
+            "icon-rotation-alignment": "map",
+            "icon-allow-overlap": true,
+            "icon-ignore-placement": true,
+          },
+        });
+      }
+
+      prevVehiclesRef.current = new Map(
+        snapshot.vehicles.map((v) => [v.vehicleId, v]),
+      );
+      setMapReady(true);
+    };
+
+    map.on("load", setupLayers);
+
+    map.on("error", () => {
+      if (!loadedOnce && !useFallbackStyle) {
+        setUseFallbackStyle(true);
+      }
+    });
+
+    const interactiveLayers = [
+      "vehicles-layer",
+      "vehicles-halo-layer",
+      "incidents-layer",
+      "stops-layer",
+    ];
+
+    map.on("mousemove", (e: MapMouseEvent) => {
+      const existing = interactiveLayers.filter((id) => map.getLayer(id));
+      if (existing.length === 0) return;
+      const hits = map.queryRenderedFeatures(e.point, { layers: existing });
+      map.getCanvas().style.cursor = hits.length > 0 ? "pointer" : "grab";
+    });
+
+    map.on("click", (e: MapMouseEvent) => {
+      const existing = interactiveLayers.filter((id) => map.getLayer(id));
+      const hits =
+        existing.length > 0
+          ? map.queryRenderedFeatures(e.point, { layers: existing })
+          : [];
+
+      popupRef.current?.remove();
+      popupRef.current = null;
+
+      const vehicleHit = hits.find(
+        (f: MapGeoJSONFeature) =>
+          f.layer.id === "vehicles-layer" ||
+          f.layer.id === "vehicles-halo-layer",
+      );
+      if (vehicleHit && vehicleHit.properties) {
+        const props = vehicleHit.properties as unknown as VehicleFeatureProps;
+        const [lng, lat] = (vehicleHit.geometry as GeoPoint).coordinates;
+        const speedText =
+          Number(props.speedKmh) > 0
+            ? `${Number(props.speedKmh)} km/h`
+            : "Detenida (bloqueo)";
+        const html = `<div style="font-size:12px;color:#0f172a"><strong>Unidad ${escapeHtml(props.code)}</strong><div style="color:#475569">${escapeHtml(TRANSPORT_TYPE_LABELS[props.transportType] ?? "Urbano")} · ${escapeHtml(speedText)}</div></div>`;
+        popupRef.current = new maplibregl.Popup({ offset: 14 })
+          .setLngLat([lng, lat])
+          .setHTML(html)
+          .addTo(map);
+        callbacksRef.current.onVehicleClick?.(props.vehicleId);
+        return;
+      }
+
+      const incidentHit = hits.find(
+        (f: MapGeoJSONFeature) => f.layer.id === "incidents-layer",
+      );
+      if (incidentHit && incidentHit.properties) {
+        const props = incidentHit.properties as unknown as IncidentFeatureProps;
+        const [lng, lat] = (incidentHit.geometry as GeoPoint).coordinates;
+        const html = `<div style="max-width:240px;font-size:12px;color:#0f172a"><div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:4px"><strong>${escapeHtml(INCIDENT_TYPE_LABELS[props.type] ?? props.type)}</strong><span style="background:#f1f5f9;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;text-transform:uppercase">${escapeHtml(SEVERITY_LABELS[props.severity] ?? props.severity)}</span></div><p style="margin:0 0 4px;color:#334155">${escapeHtml(props.description)}</p><span style="font-size:11px;color:#64748b">${escapeHtml(formatTimeAgoEs(props.createdAt))}</span></div>`;
+        popupRef.current = new maplibregl.Popup({ offset: 14 })
+          .setLngLat([lng, lat])
+          .setHTML(html)
+          .addTo(map);
+        return;
+      }
+
+      const stopHit = hits.find(
+        (f: MapGeoJSONFeature) => f.layer.id === "stops-layer",
+      );
+      if (stopHit && stopHit.properties) {
+        const props = stopHit.properties as unknown as StopFeatureProps;
+        const [lng, lat] = (stopHit.geometry as GeoPoint).coordinates;
+        const html = `<div style="font-size:12px;color:#0f172a"><strong>${escapeHtml(props.name)}</strong><div style="color:#475569">Paradero #${Number(props.order)} · Ruta ${escapeHtml(props.routeCode)}</div></div>`;
+        popupRef.current = new maplibregl.Popup({ offset: 12 })
+          .setLngLat([lng, lat])
+          .setHTML(html)
+          .addTo(map);
+        callbacksRef.current.onStopClick?.(props.id);
+        return;
+      }
+
+      callbacksRef.current.onMapClick?.({ lng: e.lngLat.lng, lat: e.lngLat.lat });
+    });
+
+    return () => {
+      setMapReady(false);
+      popupRef.current?.remove();
+      popupRef.current = null;
+      map.remove();
+      mapRef.current = null;
+    };
+  }, [useFallbackStyle]);
+
+  // Sincronización de rutas
+  useEffect(() => {
+    if (!mapReady) return;
+    const source = mapRef.current?.getSource("routes-source") as
+      | GeoJSONSource
+      | undefined;
+    source?.setData(routesGeoJson);
+  }, [mapReady, routesGeoJson]);
+
+  // Sincronización de paraderos y visibilidad
+  useEffect(() => {
+    if (!mapReady) return;
+    const map = mapRef.current;
+    if (!map) return;
+    const source = map.getSource("stops-source") as GeoJSONSource | undefined;
+    source?.setData(stopsGeoJson);
+    if (map.getLayer("stops-layer")) {
+      map.setLayoutProperty(
+        "stops-layer",
+        "visibility",
+        showStops ? "visible" : "none",
+      );
+    }
+  }, [mapReady, showStops, stopsGeoJson]);
+
+  // Sincronización de incidentes y heatmap
+  useEffect(() => {
+    if (!mapReady) return;
+    const map = mapRef.current;
+    if (!map) return;
+    const source = map.getSource("incidents-source") as
+      | GeoJSONSource
+      | undefined;
+    source?.setData(incidentsGeoJson);
+    if (map.getLayer("incidents-heatmap-layer")) {
+      map.setLayoutProperty(
+        "incidents-heatmap-layer",
+        "visibility",
+        showHeatmap ? "visible" : "none",
+      );
+    }
+  }, [incidentsGeoJson, mapReady, showHeatmap]);
 
   // Actualización imperativa de vehículos con setData + interpolación suave en rAF
   useEffect(() => {
-    if (!mapLoaded) return;
-    const map = mapRef.current?.getMap();
+    if (!mapReady) return;
+    const map = mapRef.current;
     if (!map) return;
 
     const source = map.getSource("vehicles-source") as
@@ -453,12 +901,10 @@ export default function RegionMapClient({
         };
       });
 
-      const liveSource = map.getSource("vehicles-source") as
+      const liveSource = mapRef.current?.getSource("vehicles-source") as
         | GeoJSONSource
         | undefined;
-      if (liveSource) {
-        liveSource.setData(buildVehiclesGeoJson(interpolated, routeTypeById));
-      }
+      liveSource?.setData(buildVehiclesGeoJson(interpolated, routeTypeById));
 
       if (t < 1) {
         animFrameRef.current = requestAnimationFrame(step);
@@ -478,19 +924,19 @@ export default function RegionMapClient({
         animFrameRef.current = null;
       }
     };
-  }, [mapLoaded, routeTypeById, vehicles]);
+  }, [mapReady, routeTypeById, vehicles]);
 
   // Pulso visual de incidentes activos
   useEffect(() => {
-    if (!mapLoaded) return;
-    const map = mapRef.current?.getMap();
+    if (!mapReady) return;
+    const map = mapRef.current;
     if (!map) return;
 
     let rafId = 0;
     const start = performance.now();
 
     const animatePulse = (now: number) => {
-      const phase = ((now - start) % 1600) / 1600; // 0..1
+      const phase = ((now - start) % 1600) / 1600;
       if (map.getLayer("incidents-pulse-layer")) {
         map.setPaintProperty(
           "incidents-pulse-layer",
@@ -508,12 +954,12 @@ export default function RegionMapClient({
 
     rafId = requestAnimationFrame(animatePulse);
     return () => cancelAnimationFrame(rafId);
-  }, [mapLoaded]);
+  }, [mapReady]);
 
   // Enfoque dinámico (fitBounds a rutas o flyTo a coordenada)
   useEffect(() => {
-    if (!mapLoaded || !focus) return;
-    const map = mapRef.current?.getMap();
+    if (!mapReady || !focus) return;
+    const map = mapRef.current;
     if (!map) return;
 
     if (focus === "routes") {
@@ -526,7 +972,7 @@ export default function RegionMapClient({
       if (bounds) {
         map.fitBounds(bounds, {
           padding: 48,
-          duration: 700,
+          duration: 650,
           maxZoom: 14,
         });
       }
@@ -535,112 +981,10 @@ export default function RegionMapClient({
 
     map.flyTo({
       center: [focus.lng, focus.lat],
-      zoom: focus.zoom ?? 13,
-      duration: 700,
+      zoom: focus.zoom ?? 13.5,
+      duration: 650,
     });
-  }, [focus, mapLoaded, routes, selectedRouteId]);
-
-  const handleLoad = useCallback(() => {
-    const map = mapRef.current?.getMap();
-    if (!map) return;
-    registerVehicleIcons(map);
-    setMapLoaded(true);
-
-    const source = map.getSource("vehicles-source") as
-      | GeoJSONSource
-      | undefined;
-    if (source && vehicles.length > 0) {
-      source.setData(buildVehiclesGeoJson(vehicles, routeTypeById));
-    }
-  }, [routeTypeById, vehicles]);
-
-  const handleMapError = useCallback(() => {
-    if (!mapLoaded && !useFallbackStyle) {
-      setUseFallbackStyle(true);
-    }
-  }, [mapLoaded, useFallbackStyle]);
-
-  const handleClick = useCallback(
-    (event: MapLayerMouseEvent) => {
-      const features = event.features ?? [];
-
-      const vehicleHit = features.find((f) => f.layer.id === "vehicles-layer");
-      if (vehicleHit && vehicleHit.properties) {
-        const props = vehicleHit.properties as unknown as VehicleFeatureProps;
-        const [lng, lat] = (vehicleHit.geometry as GeoPoint).coordinates;
-        setPopup({
-          kind: "vehicle",
-          lng,
-          lat,
-          vehicleId: props.vehicleId,
-          code: props.code,
-          speedKmh: Number(props.speedKmh),
-          transportType: props.transportType,
-        });
-        onVehicleClick?.(props.vehicleId);
-        return;
-      }
-
-      const incidentHit = features.find(
-        (f) => f.layer.id === "incidents-layer",
-      );
-      if (incidentHit && incidentHit.properties) {
-        const props = incidentHit.properties as unknown as IncidentFeatureProps;
-        const [lng, lat] = (incidentHit.geometry as GeoPoint).coordinates;
-        setPopup({
-          kind: "incident",
-          lng,
-          lat,
-          type: props.type,
-          severity: props.severity,
-          description: props.description,
-          createdAt: props.createdAt,
-        });
-        return;
-      }
-
-      const stopHit = features.find((f) => f.layer.id === "stops-layer");
-      if (stopHit && stopHit.properties) {
-        const props = stopHit.properties as unknown as StopFeatureProps;
-        const [lng, lat] = (stopHit.geometry as GeoPoint).coordinates;
-        setPopup({
-          kind: "stop",
-          lng,
-          lat,
-          name: props.name,
-          order: Number(props.order),
-          routeCode: props.routeCode,
-        });
-        onStopClick?.(props.id);
-        return;
-      }
-
-      setPopup(null);
-      onMapClick?.({ lng: event.lngLat.lng, lat: event.lngLat.lat });
-    },
-    [onMapClick, onStopClick, onVehicleClick],
-  );
-
-  const interactiveLayerIds = useMemo(() => {
-    const ids = ["vehicles-layer", "incidents-layer"];
-    if (showStops) ids.push("stops-layer");
-    return ids;
-  }, [showStops]);
-
-  const initialViewState = useMemo(() => {
-    if (focus && focus !== "routes") {
-      return {
-        longitude: focus.lng,
-        latitude: focus.lat,
-        zoom: focus.zoom ?? 13.5,
-      };
-    }
-    return {
-      longitude: PUNO_REGION_CENTER.lng,
-      latitude: PUNO_REGION_CENTER.lat,
-      zoom: 9.5,
-    };
-  }, [focus]);
+  }, [focus, mapReady, routes, selectedRouteId]);
 
   return (
     <div
@@ -649,313 +993,7 @@ export default function RegionMapClient({
         className,
       )}
     >
-      <MapLibreMap
-        key={useFallbackStyle ? "osm-fallback" : "openfreemap"}
-        ref={mapRef}
-        mapStyle={useFallbackStyle ? OSM_FALLBACK_STYLE : OPENFREEMAP_STYLE}
-        initialViewState={initialViewState}
-        minZoom={6}
-        maxZoom={18}
-        pitchWithRotate={false}
-        dragRotate={false}
-        cursor={cursor}
-        interactiveLayerIds={interactiveLayerIds}
-        onLoad={handleLoad}
-        onError={handleMapError}
-        onClick={handleClick}
-        onMouseEnter={() => setCursor("pointer")}
-        onMouseLeave={() => setCursor("grab")}
-        style={{ width: "100%", height: "100%" }}
-      >
-        <NavigationControl position="top-right" showCompass={false} />
-        <GeolocateControl
-          position="top-right"
-          trackUserLocation={false}
-          showAccuracyCircle={false}
-        />
-        <ScaleControl position="bottom-left" unit="metric" />
-
-        {/* Rutas con borde blanco (casing), trazado de color y etiqueta de línea */}
-        <Source id="routes-source" type="geojson" data={routesGeoJson}>
-          <Layer
-            id="routes-casing-layer"
-            type="line"
-            layout={{ "line-cap": "round", "line-join": "round" }}
-            paint={{
-              "line-color": "#FFFFFF",
-              "line-width": [
-                "case",
-                ["boolean", ["get", "selected"], false],
-                11,
-                8,
-              ],
-              "line-opacity": [
-                "case",
-                ["boolean", ["get", "dimmed"], false],
-                0.25,
-                0.9,
-              ],
-            }}
-          />
-          <Layer
-            id="routes-solid-layer"
-            type="line"
-            filter={["==", ["get", "dashed"], false]}
-            layout={{ "line-cap": "round", "line-join": "round" }}
-            paint={{
-              "line-color": ["get", "color"],
-              "line-width": [
-                "case",
-                ["boolean", ["get", "selected"], false],
-                7.5,
-                5,
-              ],
-              "line-opacity": [
-                "case",
-                ["boolean", ["get", "dimmed"], false],
-                0.35,
-                0.95,
-              ],
-            }}
-          />
-          <Layer
-            id="routes-dashed-layer"
-            type="line"
-            filter={["==", ["get", "dashed"], true]}
-            layout={{ "line-cap": "round", "line-join": "round" }}
-            paint={{
-              "line-color": ["get", "color"],
-              "line-width": [
-                "case",
-                ["boolean", ["get", "selected"], false],
-                7.5,
-                5,
-              ],
-              "line-dasharray": [2.2, 1.8],
-              "line-opacity": [
-                "case",
-                ["boolean", ["get", "dimmed"], false],
-                0.35,
-                0.98,
-              ],
-            }}
-          />
-          {!useFallbackStyle ? (
-            <Layer
-              id="routes-label-layer"
-              type="symbol"
-              layout={{
-                "symbol-placement": "line",
-                "text-field": ["get", "code"],
-                "text-size": 12,
-                "symbol-spacing": 180,
-              }}
-              paint={{
-                "text-color": ["get", "color"],
-                "text-halo-color": "#FFFFFF",
-                "text-halo-width": 2,
-              }}
-            />
-          ) : null}
-        </Source>
-
-        {/* Paraderos */}
-        {showStops ? (
-          <Source id="stops-source" type="geojson" data={stopsGeoJson}>
-            <Layer
-              id="stops-layer"
-              type="circle"
-              paint={{
-                "circle-radius": [
-                  "case",
-                  ["boolean", ["get", "highlighted"], false],
-                  7.5,
-                  4.5,
-                ],
-                "circle-color": [
-                  "case",
-                  ["boolean", ["get", "highlighted"], false],
-                  "#F59E0B",
-                  "#FFFFFF",
-                ],
-                "circle-stroke-width": 2,
-                "circle-stroke-color": "#0E7490",
-              }}
-            />
-          </Source>
-        ) : null}
-
-        {/* Incidentes y Mapa de calor */}
-        <Source id="incidents-source" type="geojson" data={incidentsGeoJson}>
-          {showHeatmap ? (
-            <Layer
-              id="incidents-heatmap-layer"
-              type="heatmap"
-              paint={{
-                "heatmap-weight": ["get", "weight"],
-                "heatmap-intensity": [
-                  "interpolate",
-                  ["linear"],
-                  ["zoom"],
-                  7,
-                  1,
-                  14,
-                  2.5,
-                ],
-                "heatmap-radius": [
-                  "interpolate",
-                  ["linear"],
-                  ["zoom"],
-                  7,
-                  20,
-                  14,
-                  40,
-                ],
-                "heatmap-opacity": 0.78,
-                "heatmap-color": [
-                  "interpolate",
-                  ["linear"],
-                  ["heatmap-density"],
-                  0,
-                  "rgba(14, 116, 144, 0)",
-                  0.25,
-                  "rgba(14, 165, 233, 0.55)",
-                  0.5,
-                  "rgba(245, 158, 11, 0.75)",
-                  0.75,
-                  "rgba(234, 88, 12, 0.85)",
-                  1,
-                  "rgba(220, 38, 38, 0.95)",
-                ],
-              }}
-            />
-          ) : null}
-
-          <Layer
-            id="incidents-pulse-layer"
-            type="circle"
-            filter={["==", ["get", "active"], true]}
-            paint={{
-              "circle-radius": 12,
-              "circle-color": ["get", "color"],
-              "circle-opacity": 0.35,
-            }}
-          />
-          <Layer
-            id="incidents-layer"
-            type="circle"
-            paint={{
-              "circle-radius": [
-                "case",
-                ["boolean", ["get", "active"], true],
-                10,
-                6,
-              ],
-              "circle-color": ["get", "color"],
-              "circle-opacity": [
-                "case",
-                ["boolean", ["get", "active"], true],
-                1,
-                0.5,
-              ],
-              "circle-stroke-width": 3,
-              "circle-stroke-color": "#FFFFFF",
-            }}
-          />
-        </Source>
-
-        {/* Vehículos simulados (actualizados vía setData con interpolación rAF) */}
-        <Source id="vehicles-source" type="geojson" data={EMPTY_VEHICLES_FC}>
-          <Layer
-            id="vehicles-halo-layer"
-            type="circle"
-            paint={{
-              "circle-radius": 13,
-              "circle-color": "#0E7490",
-              "circle-opacity": 0.22,
-              "circle-stroke-width": 1.5,
-              "circle-stroke-color": "#0E7490",
-              "circle-stroke-opacity": 0.55,
-            }}
-          />
-          <Layer
-            id="vehicles-layer"
-            type="symbol"
-            layout={{
-              "icon-image": ["get", "icon"],
-              "icon-size": 1.05,
-              "icon-rotate": ["get", "bearing"],
-              "icon-rotation-alignment": "map",
-              "icon-allow-overlap": true,
-              "icon-ignore-placement": true,
-            }}
-          />
-          {!useFallbackStyle ? (
-            <Layer
-              id="vehicles-label-layer"
-              type="symbol"
-              layout={{
-                "text-field": ["get", "code"],
-                "text-size": 10,
-                "text-offset": [0, 1.8],
-                "text-anchor": "top",
-                "text-allow-overlap": false,
-              }}
-              paint={{
-                "text-color": "#0F172A",
-                "text-halo-color": "#FFFFFF",
-                "text-halo-width": 1.8,
-              }}
-            />
-          ) : null}
-        </Source>
-
-        {/* Popups */}
-        {popup ? (
-          <Popup
-            longitude={popup.lng}
-            latitude={popup.lat}
-            anchor="bottom"
-            offset={12}
-            closeOnClick={false}
-            onClose={() => setPopup(null)}
-          >
-            {popup.kind === "stop" ? (
-              <div className="space-y-0.5 text-xs text-slate-900">
-                <p className="font-semibold">{popup.name}</p>
-                <p className="text-slate-600">
-                  Paradero #{popup.order} · Ruta {popup.routeCode}
-                </p>
-              </div>
-            ) : popup.kind === "incident" ? (
-              <div className="max-w-[240px] space-y-1 text-xs text-slate-900">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold">
-                    {INCIDENT_TYPE_LABELS[popup.type]}
-                  </span>
-                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase">
-                    {SEVERITY_LABELS[popup.severity]}
-                  </span>
-                </div>
-                <p className="text-slate-700">{popup.description}</p>
-                <p className="text-[11px] text-slate-500">
-                  {formatTimeAgoEs(popup.createdAt)}
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-0.5 text-xs text-slate-900">
-                <p className="font-semibold">Unidad {popup.code}</p>
-                <p className="text-slate-600">
-                  {TRANSPORT_TYPE_LABELS[popup.transportType]} ·{" "}
-                  {popup.speedKmh > 0
-                    ? `${popup.speedKmh} km/h`
-                    : "Detenida (bloqueo)"}
-                </p>
-              </div>
-            )}
-          </Popup>
-        ) : null}
-      </MapLibreMap>
+      <div ref={containerRef} className="h-full w-full" />
 
       {useFallbackStyle ? (
         <div className="pointer-events-none absolute bottom-2 right-2 rounded bg-background/90 px-2 py-0.5 text-[10px] text-muted-foreground shadow-xs">
