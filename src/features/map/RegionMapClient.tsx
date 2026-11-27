@@ -650,6 +650,7 @@ export default function RegionMapClient({
       )}
     >
       <MapLibreMap
+        key={useFallbackStyle ? "osm-fallback" : "openfreemap"}
         ref={mapRef}
         mapStyle={useFallbackStyle ? OSM_FALLBACK_STYLE : OPENFREEMAP_STYLE}
         initialViewState={initialViewState}
@@ -674,8 +675,28 @@ export default function RegionMapClient({
         />
         <ScaleControl position="bottom-left" unit="metric" />
 
-        {/* Rutas */}
+        {/* Rutas con borde blanco (casing), trazado de color y etiqueta de línea */}
         <Source id="routes-source" type="geojson" data={routesGeoJson}>
+          <Layer
+            id="routes-casing-layer"
+            type="line"
+            layout={{ "line-cap": "round", "line-join": "round" }}
+            paint={{
+              "line-color": "#FFFFFF",
+              "line-width": [
+                "case",
+                ["boolean", ["get", "selected"], false],
+                11,
+                8,
+              ],
+              "line-opacity": [
+                "case",
+                ["boolean", ["get", "dimmed"], false],
+                0.25,
+                0.9,
+              ],
+            }}
+          />
           <Layer
             id="routes-solid-layer"
             type="line"
@@ -686,14 +707,14 @@ export default function RegionMapClient({
               "line-width": [
                 "case",
                 ["boolean", ["get", "selected"], false],
-                6,
-                3.5,
+                7.5,
+                5,
               ],
               "line-opacity": [
                 "case",
                 ["boolean", ["get", "dimmed"], false],
-                0.3,
-                0.9,
+                0.35,
+                0.95,
               ],
             }}
           />
@@ -707,18 +728,35 @@ export default function RegionMapClient({
               "line-width": [
                 "case",
                 ["boolean", ["get", "selected"], false],
-                6,
-                3.5,
+                7.5,
+                5,
               ],
-              "line-dasharray": [2, 2],
+              "line-dasharray": [2.2, 1.8],
               "line-opacity": [
                 "case",
                 ["boolean", ["get", "dimmed"], false],
                 0.35,
-                0.95,
+                0.98,
               ],
             }}
           />
+          {!useFallbackStyle ? (
+            <Layer
+              id="routes-label-layer"
+              type="symbol"
+              layout={{
+                "symbol-placement": "line",
+                "text-field": ["get", "code"],
+                "text-size": 12,
+                "symbol-spacing": 180,
+              }}
+              paint={{
+                "text-color": ["get", "color"],
+                "text-halo-color": "#FFFFFF",
+                "text-halo-width": 2,
+              }}
+            />
+          ) : null}
         </Source>
 
         {/* Paraderos */}
@@ -826,20 +864,50 @@ export default function RegionMapClient({
           />
         </Source>
 
-        {/* Vehículos simulados (actualizados vía setData) */}
+        {/* Vehículos simulados (actualizados vía setData con interpolación rAF) */}
         <Source id="vehicles-source" type="geojson" data={EMPTY_VEHICLES_FC}>
+          <Layer
+            id="vehicles-halo-layer"
+            type="circle"
+            paint={{
+              "circle-radius": 13,
+              "circle-color": "#0E7490",
+              "circle-opacity": 0.22,
+              "circle-stroke-width": 1.5,
+              "circle-stroke-color": "#0E7490",
+              "circle-stroke-opacity": 0.55,
+            }}
+          />
           <Layer
             id="vehicles-layer"
             type="symbol"
             layout={{
               "icon-image": ["get", "icon"],
-              "icon-size": 0.85,
+              "icon-size": 1.05,
               "icon-rotate": ["get", "bearing"],
               "icon-rotation-alignment": "map",
               "icon-allow-overlap": true,
               "icon-ignore-placement": true,
             }}
           />
+          {!useFallbackStyle ? (
+            <Layer
+              id="vehicles-label-layer"
+              type="symbol"
+              layout={{
+                "text-field": ["get", "code"],
+                "text-size": 10,
+                "text-offset": [0, 1.8],
+                "text-anchor": "top",
+                "text-allow-overlap": false,
+              }}
+              paint={{
+                "text-color": "#0F172A",
+                "text-halo-color": "#FFFFFF",
+                "text-halo-width": 1.8,
+              }}
+            />
+          ) : null}
         </Source>
 
         {/* Popups */}
