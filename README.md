@@ -66,3 +66,34 @@ Abre `http://localhost:3000`. Funciona **sin Supabase ni API keys configuradas**
 - [`ARCHITECTURE.md`](./ARCHITECTURE.md) — Arquitectura técnica, contrato de tipos y capa de datos.
 - [`DEMO.md`](./DEMO.md) — Guion paso a paso de 3 minutos para el jurado y planes B.
 - [`REQUESTS.md`](./REQUESTS.md) — Registro de integraciones entre módulos.
+
+---
+
+## Metodología de Vibe Coding, IA y Skills utilizadas
+
+### 1. IA utilizada
+- **Asistente agéntico de desarrollo**: **Google Antigravity** (con modelo **Gemini**) ejecutando el ciclo completo: análisis de plan general, arquitectura del núcleo M0, implementación incremental por módulos (M1–M7), configuración y migración de Supabase CLI, pruebas QA (`lint`, `tsc`, `build` y smoke tests HTTP) y control de versiones en Git.
+- **IA integrada dentro de la aplicación (M6)**:
+  - Endpoint servidor [`src/app/api/ai/clasificar/route.ts`](./src/app/api/ai/clasificar/route.ts) compatible con **Google Gemini** (`AI_PROVIDER=google`) o **Anthropic Claude** (`AI_PROVIDER=anthropic`), con validación estructurada **Zod**, timeout de 8 s y límite de 20 req/min por IP.
+  - **Plan B offline**: clasificador determinístico por reglas ponderadas en [`src/features/ai/lib/rules.ts`](./src/features/ai/lib/rules.ts) adaptado a la jerga del transporte en Puno.
+  - **Voz a texto**: `Web Speech API` (`es-PE`) en [`src/features/ai/useSpeechToText.ts`](./src/features/ai/useSpeechToText.ts) con hoja de ruta para quechua y aimara.
+
+### 2. Skills, herramientas y prácticas aplicadas
+- **Arquitectura multi-agente sin conflictos**: separación estricta por dominio en `src/features/{map,passenger,seo,driver,admin,ai,realtime}/` con contrato único en `src/lib/types.ts`, esquemas en `src/lib/schemas.ts` y repositorio único en `src/lib/data/` + Server Actions (`src/lib/data/actions.ts`).
+- **Base de datos y migraciones**: Supabase PostgreSQL + Realtime (`incidents`) gestionado con **Supabase CLI** (`supabase/migrations/20261127000000_init_punomovil.sql`, `supabase/config.toml`, `supabase/seed.sql`) y respaldo automático en memoria (`globalThis`) cuando no hay credenciales.
+- **SEO técnico en Next.js 16**: `Cache Components` (`"use cache"` + `cacheLife`), `generateStaticParams`, `generateMetadata`, JSON-LD (`BusTrip`, `BoatTrip`, `BreadcrumbList`, `FAQPage`, `Organization`), imágenes Open Graph dinámicas (`next/og`), `sitemap.ts` y `robots.ts`.
+- **Verificación continua**: en cada módulo se validó `pnpm lint`, `tsc --noEmit`, `pnpm build` (37/37 rutas) y verificación HTTP en vivo contra el servidor de producción antes de hacer commit y push.
+
+### 3. Historial de prompts ejecutados
+
+| Fase | Documento de prompt | Alcance implementado | Commit |
+| :--- | :--- | :--- | :--- |
+| **Plan** | [`docs/00_PunoMovil_Plan_General (1).md`](./docs/00_PunoMovil_Plan_General%20(1).md) | Análisis del plan maestro regional, arquitectura y planes B | `79e6e77` |
+| **P0 · M0** | Prompt inicial (Núcleo) | Next.js 16.4.6, shadcn/ui, `types.ts`, `lib/data/*`, `seed.ts`, `schema.sql`, `seed.sql`, landing y `ARCHITECTURE.md` | `79e6e77` |
+| **P1 · M1** | [`docs/P1_Mapa_y_Monitoreo.md`](./docs/P1_Mapa_y_Monitoreo.md) | `RegionMap` 2D (MapLibre + OpenFreeMap + fallback OSM), `useSimulatedVehicles`, `computeRoadStatus`, `estimateEtaMinutes`, `RoadStatusLegend`, `/dev/mapa` y migración Supabase CLI | `2b80e3c` |
+| **P2 · M2** | [`docs/P2_Pasajero.md`](./docs/P2_Pasajero.md) | `PassengerView`, `RouteSearch` (directas y 1 transbordo), `ScanUnitDialog` (QR + manual + 4 acciones), Server Actions y `/viaje/[token]` | `39f49cb` |
+| **P3 · M3** | [`docs/P3_SEO_Paginas_Publicas.md`](./docs/P3_SEO_Paginas_Publicas.md) | Páginas SSR/SSG `/rutas/[ciudad]`, `/rutas/[ciudad]/[linea]` (+ `opengraph-image.tsx`), `/empresas/[slug]`, `/alertas`, JSON-LD y `sitemap.ts` | `afd86ac` |
+| **P4 · M4** | [`docs/P4_Conductor.md`](./docs/P4_Conductor.md) | `DriverView`, selección de unidad persistida, 4 alertas rápidas en 1 toque, `IncidentReportForm` con voz/IA/GPS, modo conducción y objetos olvidados | `642d235` |
+| **P5 · M5** | [`docs/P5_Admin_y_Analitica.md`](./docs/P5_Admin_y_Analitica.md) | `AdminDashboard`, filtros globales, 5 KPIs, bandeja TanStack Table + CSV + panel lateral, mapa de calor, 4 gráficos Recharts con conclusiones y rankings | `d862ae9` |
+| **P6 · M6** | [`docs/P6_IA_y_Tiempo_Real.md`](./docs/P6_IA_y_Tiempo_Real.md) | `POST /api/ai/clasificar` (LLM + reglas + rate limit), `useSpeechToText`, `VoiceInputButton`, Supabase Realtime + `BroadcastChannel`, `LiveIndicator` y `/dev/tiempo-real` | `9c28db8` |
+| **P7 · M7** | [`docs/P7_Integracion_QA_y_Demo.md`](./docs/P7_Integracion_QA_y_Demo.md) | Integración final, QA en vivo, `not-found.tsx`, `error.tsx`, `/dev/qr` imprimible, botón "Reiniciar demo" local, `DEMO.md` y `README.md` | `0f79e33` |
