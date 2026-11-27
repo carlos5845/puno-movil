@@ -308,6 +308,7 @@ export function buildUnifiedInbox(params: {
       routeCode: route?.code ?? "Región",
       routeName: route?.name ?? "Vía regional",
       description: inc.description,
+      photoUrl: inc.photoUrl,
       status: inc.status,
       createdAt: inc.createdAt,
       lat: inc.lat,

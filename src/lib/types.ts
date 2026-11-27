@@ -155,6 +155,7 @@ export type Incident = {
   routeId?: string;
   type: IncidentType;
   description: string;
+  photoUrl?: string;
   lat: number;
   lng: number;
   severity: Severity;
@@ -237,7 +238,13 @@ export const incidentSourceValues = ["conductor", "admin", "ia"] as const;
 const optionalPhotoUrlSchema = z
   .string()
   .trim()
-  .url({ message: "Ingresa una URL válida para la foto" })
+  .refine(
+    (val) =>
+      val === "" ||
+      val.startsWith("data:image/") ||
+      /^https?:\/\/.+/.test(val),
+    { message: "Ingresa una URL o imagen válida" },
+  )
   .optional()
   .or(z.literal(""));
 
@@ -306,6 +313,7 @@ export const incidentSchema = z.object({
     .trim()
     .min(8, { message: "Describe el incidente con al menos 8 caracteres" })
     .max(800, { message: "La descripción no puede superar 800 caracteres" }),
+  photoUrl: optionalPhotoUrlSchema,
   lat: z
     .number()
     .min(-18.5, { message: "Latitud fuera de la región Puno" })

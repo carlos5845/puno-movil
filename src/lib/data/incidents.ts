@@ -22,6 +22,7 @@ type IncidentRow = {
   route_id: string | null;
   type: IncidentType;
   description: string;
+  photo_url: string | null;
   lat: number;
   lng: number;
   severity: Severity;
@@ -38,6 +39,7 @@ function mapIncident(row: IncidentRow): Incident {
     routeId: row.route_id ?? undefined,
     type: row.type,
     description: row.description,
+    photoUrl: row.photo_url ?? undefined,
     lat: Number(row.lat),
     lng: Number(row.lng),
     severity: row.severity,
@@ -91,6 +93,7 @@ export async function createIncident(input: IncidentInput): Promise<Incident> {
         route_id: parsed.routeId || null,
         type: parsed.type,
         description: parsed.description,
+        photo_url: parsed.photoUrl || null,
         lat: parsed.lat,
         lng: parsed.lng,
         severity: parsed.severity,
@@ -111,6 +114,7 @@ export async function createIncident(input: IncidentInput): Promise<Incident> {
     routeId: parsed.routeId || undefined,
     type: parsed.type,
     description: parsed.description,
+    photoUrl: parsed.photoUrl || undefined,
     lat: parsed.lat,
     lng: parsed.lng,
     severity: parsed.severity,

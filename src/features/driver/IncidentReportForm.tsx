@@ -32,6 +32,7 @@ import { RegionMap, type VehiclePosition } from "@/features/map";
 import { publishIncidentEvent } from "@/features/realtime";
 import { INCIDENT_TYPE_LABELS, SEVERITY_LABELS } from "@/lib/constants";
 import { createIncident } from "@/lib/data/actions";
+import { compressImageToDataUrl } from "@/lib/image";
 import {
   incidentSchema,
   severityValues,
@@ -111,6 +112,7 @@ export function IncidentReportForm({
   );
   const [locatingGps, setLocatingGps] = useState(false);
   const [usingRealGps, setUsingRealGps] = useState(false);
+  const [photoDataUrl, setPhotoDataUrl] = useState<string>("");
   const [photoName, setPhotoName] = useState<string | null>(null);
 
   const form = useForm<
@@ -225,6 +227,7 @@ export function IncidentReportForm({
     try {
       const created = await createIncident({
         ...values,
+        photoUrl: photoDataUrl || values.photoUrl || "",
         source: "conductor",
       });
       await publishIncidentEvent(created);
@@ -408,13 +411,40 @@ export function IncidentReportForm({
             type="file"
             accept="image/*"
             capture="environment"
-            onChange={(e) => setPhotoName(e.target.files?.[0]?.name ?? null)}
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              if (!file) {
+                setPhotoDataUrl("");
+                setPhotoName(null);
+                return;
+              }
+              try {
+                const compressed = await compressImageToDataUrl(file);
+                setPhotoDataUrl(compressed);
+                setPhotoName(file.name);
+                toast.success("Foto adjuntada correctamente.");
+              } catch (err) {
+                toast.error(
+                  err instanceof Error
+                    ? err.message
+                    : "No se pudo procesar la foto.",
+                );
+              }
+            }}
             className="h-12"
           />
-          {photoName ? (
-            <p className="text-xs text-muted-foreground">
-              Adjuntada: {photoName}
-            </p>
+          {photoDataUrl ? (
+            <div className="space-y-1">
+              <p className="text-xs text-muted-foreground">
+                Adjuntada: {photoName ?? "Foto de cámara"}
+              </p>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={photoDataUrl}
+                alt="Vista previa de la evidencia"
+                className="max-h-36 rounded-lg border border-border object-cover"
+              />
+            </div>
           ) : null}
         </div>
       ) : null}

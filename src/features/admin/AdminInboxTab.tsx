@@ -11,6 +11,7 @@ import {
 } from "@tanstack/react-table/legacy";
 import {
   ArrowUpDown,
+  Camera,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -178,9 +179,19 @@ export function AdminInboxTab({
         accessorKey: "description",
         header: "Descripción",
         cell: ({ row }) => (
-          <p className="max-w-[230px] truncate text-xs text-muted-foreground">
-            {row.original.description}
-          </p>
+          <div className="flex items-center gap-1.5">
+            {row.original.photoUrl ? (
+              <span
+                title="Incluye foto de evidencia"
+                className="inline-flex shrink-0 items-center text-primary"
+              >
+                <Camera className="size-3.5" aria-hidden="true" />
+              </span>
+            ) : null}
+            <p className="max-w-[230px] truncate text-xs text-muted-foreground">
+              {row.original.description}
+            </p>
+          </div>
         ),
       },
       {

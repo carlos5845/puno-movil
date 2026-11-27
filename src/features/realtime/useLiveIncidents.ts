@@ -36,6 +36,7 @@ type RawIncidentRow = {
   route_id?: string | null;
   type: IncidentType;
   description: string;
+  photo_url?: string | null;
   lat: number;
   lng: number;
   severity: Severity;
@@ -52,6 +53,7 @@ function mapRawIncident(row: RawIncidentRow): Incident {
     routeId: row.route_id ?? undefined,
     type: row.type,
     description: row.description,
+    photoUrl: row.photo_url ?? undefined,
     lat: Number(row.lat),
     lng: Number(row.lng),
     severity: row.severity,

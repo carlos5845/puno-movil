@@ -116,6 +116,7 @@ create table if not exists public.incidents (
     'otro'
   )),
   description text not null,
+  photo_url text,
   lat double precision not null,
   lng double precision not null,
   severity text not null check (severity in ('baja', 'media', 'alta', 'critica')),
