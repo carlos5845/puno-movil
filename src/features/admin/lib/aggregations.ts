@@ -527,6 +527,44 @@ export type RankedCompany = CompanyStats & {
   score: number;
 };
 
+export type SeverityBreakdownDatum = {
+  severity: Severity;
+  label: string;
+  reportes: number;
+  incidentes: number;
+  total: number;
+};
+
+export function buildSeverityBreakdown(
+  reports: PassengerReport[],
+  incidents: Incident[],
+): SeverityBreakdownDatum[] {
+  const order: Severity[] = ["critica", "alta", "media", "baja"];
+  return order.map((severity) => {
+    const repCount = reports.filter((r) => r.severity === severity).length;
+    const incCount = incidents.filter((i) => i.severity === severity).length;
+    return {
+      severity,
+      label: SEVERITY_LABELS[severity],
+      reportes: repCount,
+      incidentes: incCount,
+      total: repCount + incCount,
+    };
+  });
+}
+
+export function buildSeverityInsight(data: SeverityBreakdownDatum[]): string {
+  const criticalAndHigh = data
+    .filter((d) => d.severity === "critica" || d.severity === "alta")
+    .reduce((acc, d) => acc + d.total, 0);
+  const total = data.reduce((acc, d) => acc + d.total, 0);
+  if (total === 0) {
+    return "No hay reportes ni incidentes registrados en este periodo.";
+  }
+  const pct = Math.round((criticalAndHigh / total) * 100);
+  return `${pct} % de los eventos registrados son de gravedad alta o crítica (${criticalAndHigh} de ${total}).`;
+}
+
 export function buildRankings(params: {
   driverStats: DriverStats[];
   companyStats: CompanyStats[];

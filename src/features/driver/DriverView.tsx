@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   Backpack,
@@ -10,12 +11,14 @@ import {
   Construction,
   Moon,
   Phone,
+  QrCode,
   Search,
   Siren,
   Sun,
   TrafficCone,
   Wrench,
 } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
 import { SeverityBadge } from "@/components/shared/SeverityBadge";
 import { StarRating } from "@/components/shared/StarRating";
@@ -23,6 +26,13 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Sheet,
@@ -126,6 +136,7 @@ export function DriverView({
   const [vehicleQuery, setVehicleQuery] = useState("");
   const [drivingMode, setDrivingMode] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
   const [sendingQuick, setSendingQuick] = useState<IncidentType | null>(null);
   const [incidents, setIncidents] = useState<Incident[]>(initialIncidents);
   const [lostItems, setLostItems] = useState<LostItem[]>(initialLostItems);
@@ -416,14 +427,25 @@ export function DriverView({
             </div>
           </div>
 
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setDriverVehicleId(null)}
-            className="min-h-14 px-4 text-sm font-semibold"
-          >
-            Cambiar unidad
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setQrOpen(true)}
+              className="min-h-14 gap-1.5 px-4 text-sm font-semibold"
+            >
+              <QrCode className="size-4 text-primary" aria-hidden="true" />
+              Ver QR
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDriverVehicleId(null)}
+              className="min-h-14 px-4 text-sm font-semibold"
+            >
+              Cambiar unidad
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
@@ -590,6 +612,43 @@ export function DriverView({
           </TabsContent>
         </Tabs>
       ) : null}
+
+      {/* Modal QR de la unidad del conductor */}
+      <Dialog open={qrOpen} onOpenChange={setQrOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <QrCode className="size-5 text-primary" aria-hidden="true" />
+              QR de unidad {selectedVehicle.code}
+            </DialogTitle>
+            <DialogDescription>
+              Cualquier pasajero puede escanear este QR para ver tu unidad,
+              calificar el servicio o compartir su viaje seguro.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex flex-col items-center gap-3 py-2">
+            <div className="rounded-xl border border-border bg-white p-4">
+              <QRCodeSVG
+                value={`${typeof window !== "undefined" ? window.location.origin : (process.env.NEXT_PUBLIC_SITE_URL ?? "https://punomovil.vercel.app")}/pasajero?unidad=${encodeURIComponent(selectedVehicle.code)}`}
+                size={210}
+                level="M"
+                fgColor="#083344"
+                bgColor="#FFFFFF"
+              />
+            </div>
+            <p className="text-center text-xs font-semibold text-foreground">
+              Placa {selectedVehicle.plate} · {selectedRoute.code}
+            </p>
+            <Link
+              href="/dev/qr"
+              className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+            >
+              Ver hoja imprimible de todos los QR (/dev/qr)
+            </Link>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Sheet con formulario completo + voz + IA */}
       <Sheet open={formOpen} onOpenChange={setFormOpen}>

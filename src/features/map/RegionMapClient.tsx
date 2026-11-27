@@ -495,12 +495,12 @@ export default function RegionMapClient({
         map.setPaintProperty(
           "incidents-pulse-layer",
           "circle-radius",
-          8 + phase * 14,
+          11 + phase * 18,
         );
         map.setPaintProperty(
           "incidents-pulse-layer",
           "circle-opacity",
-          Math.max(0, 0.55 * (1 - phase)),
+          Math.max(0, 0.65 * (1 - phase)),
         );
       }
       rafId = requestAnimationFrame(animatePulse);
@@ -627,6 +627,21 @@ export default function RegionMapClient({
     return ids;
   }, [showStops]);
 
+  const initialViewState = useMemo(() => {
+    if (focus && focus !== "routes") {
+      return {
+        longitude: focus.lng,
+        latitude: focus.lat,
+        zoom: focus.zoom ?? 13.5,
+      };
+    }
+    return {
+      longitude: PUNO_REGION_CENTER.lng,
+      latitude: PUNO_REGION_CENTER.lat,
+      zoom: 9.5,
+    };
+  }, [focus]);
+
   return (
     <div
       className={cn(
@@ -637,11 +652,7 @@ export default function RegionMapClient({
       <MapLibreMap
         ref={mapRef}
         mapStyle={useFallbackStyle ? OSM_FALLBACK_STYLE : OPENFREEMAP_STYLE}
-        initialViewState={{
-          longitude: PUNO_REGION_CENTER.lng,
-          latitude: PUNO_REGION_CENTER.lat,
-          zoom: 9.5,
-        }}
+        initialViewState={initialViewState}
         minZoom={6}
         maxZoom={18}
         pitchWithRotate={false}
@@ -799,17 +810,17 @@ export default function RegionMapClient({
               "circle-radius": [
                 "case",
                 ["boolean", ["get", "active"], true],
-                7,
-                5,
+                10,
+                6,
               ],
               "circle-color": ["get", "color"],
               "circle-opacity": [
                 "case",
                 ["boolean", ["get", "active"], true],
-                0.95,
-                0.45,
+                1,
+                0.5,
               ],
-              "circle-stroke-width": 2,
+              "circle-stroke-width": 3,
               "circle-stroke-color": "#FFFFFF",
             }}
           />

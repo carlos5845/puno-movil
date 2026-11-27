@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Award,
@@ -9,6 +10,7 @@ import {
   Flame,
   Inbox,
   Map as MapIcon,
+  QrCode,
   RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -60,6 +62,8 @@ import {
   buildRatingInsight,
   buildReportsByCategory,
   buildRouteIncidentsInsight,
+  buildSeverityBreakdown,
+  buildSeverityInsight,
   buildUnifiedInbox,
   computeAdminKpis,
   filterAdminDataset,
@@ -218,6 +222,10 @@ export function AdminDashboard({
     () => buildRatingDistribution(scoped.ratings),
     [scoped.ratings],
   );
+  const severityBreakdown = useMemo(
+    () => buildSeverityBreakdown(scoped.reports, scoped.incidents),
+    [scoped.incidents, scoped.reports],
+  );
 
   const rankings = useMemo(
     () =>
@@ -311,6 +319,13 @@ export function AdminDashboard({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-2">
+          <Link
+            href="/dev/qr"
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-secondary/50 px-2.5 text-xs font-semibold text-primary hover:bg-secondary"
+          >
+            <QrCode className="size-3.5" aria-hidden="true" />
+            QR unidades
+          </Link>
           {!usingSupabase ? (
             <Button
               type="button"
@@ -477,6 +492,8 @@ export function AdminDashboard({
             hourlyInsight={buildHourlyInsight(hourlyActivity)}
             ratingDistribution={ratingDistribution}
             ratingInsight={buildRatingInsight(ratingDistribution)}
+            severityBreakdown={severityBreakdown}
+            severityInsight={buildSeverityInsight(severityBreakdown)}
           />
         </TabsContent>
 

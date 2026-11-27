@@ -21,6 +21,7 @@ import type {
   HourlyActivityDatum,
   RatingDistributionDatum,
   RouteIncidentsDatum,
+  SeverityBreakdownDatum,
 } from "./lib/aggregations";
 
 type AdminAnalyticsTabProps = {
@@ -32,6 +33,8 @@ type AdminAnalyticsTabProps = {
   hourlyInsight: string;
   ratingDistribution: RatingDistributionDatum[];
   ratingInsight: string;
+  severityBreakdown: SeverityBreakdownDatum[];
+  severityInsight: string;
 };
 
 function ChartEmpty({ message }: { message: string }) {
@@ -51,9 +54,12 @@ export function AdminAnalyticsTab({
   hourlyInsight,
   ratingDistribution,
   ratingInsight,
+  severityBreakdown,
+  severityInsight,
 }: AdminAnalyticsTabProps) {
   const totalRatings = ratingDistribution.reduce((a, b) => a + b.count, 0);
   const totalHourly = hourlyActivity.reduce((a, b) => a + b.total, 0);
+  const totalSeverity = severityBreakdown.reduce((a, b) => a + b.total, 0);
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -248,6 +254,48 @@ export function AdminAnalyticsTab({
                   <Tooltip />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
                 </PieChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* 5. Barras agrupadas: Reportes e incidentes por gravedad */}
+      <Card className="lg:col-span-2">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">
+            Reportes e incidentes por nivel de gravedad
+          </CardTitle>
+          <p className="text-xs font-medium text-primary">{severityInsight}</p>
+        </CardHeader>
+        <CardContent>
+          {totalSeverity === 0 ? (
+            <ChartEmpty message="Sin reportes ni incidentes en este periodo." />
+          ) : (
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={severityBreakdown}
+                  margin={{ top: 8, right: 16, left: -12, bottom: 8 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis dataKey="label" tick={{ fontSize: 12 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                  <Tooltip />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Bar
+                    dataKey="reportes"
+                    name="Reportes de pasajeros"
+                    fill="#0E7490"
+                    radius={[6, 6, 0, 0]}
+                  />
+                  <Bar
+                    dataKey="incidentes"
+                    name="Incidentes viales"
+                    fill="#DC2626"
+                    radius={[6, 6, 0, 0]}
+                  />
+                </BarChart>
               </ResponsiveContainer>
             </div>
           )}

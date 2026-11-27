@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { isUsingSupabase } from "@/lib/data";
+import { getIncidents, isUsingSupabase } from "@/lib/data";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type {
   Incident,
@@ -111,6 +111,23 @@ export function useLiveIncidents(
       };
     }
 
+    // Refresco inicial en cliente para asegurar incidentes recientes aunque Next.js use caché de navegación
+    let cancelled = false;
+    void getIncidents()
+      .then((fresh) => {
+        if (cancelled) return;
+        setAllIncidents((prev) => {
+          let merged = [...prev];
+          for (const item of fresh) {
+            merged = upsertIncident(merged, item);
+          }
+          return merged.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        });
+      })
+      .catch(() => {
+        // Silencioso si hay error temporal
+      });
+
     const supabase = getSupabaseBrowserClient();
     const channel = supabase
       .channel(SUPABASE_REALTIME_CHANNEL)
@@ -145,6 +162,7 @@ export function useLiveIncidents(
       });
 
     return () => {
+      cancelled = true;
       bc?.close();
       void supabase.removeChannel(channel);
     };
