@@ -87,7 +87,7 @@ export function PassengerView({
   const [ratings, setRatings] = useState<Rating[]>(initialRatings);
   const [dismissedBannerIds, setDismissedBannerIds] = useState<string[]>([]);
 
-  const liveIncidents = useLiveIncidents(initialIncidents);
+  const { incidents: liveIncidents } = useLiveIncidents(initialIncidents);
   const initialIncidentIdSet = useMemo(
     () => new Set(initialIncidents.map((i) => i.id)),
     [initialIncidents],

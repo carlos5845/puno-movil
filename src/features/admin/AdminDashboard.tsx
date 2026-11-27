@@ -103,7 +103,7 @@ export function AdminDashboard({
   >({});
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
-  const liveRawIncidents = useLiveIncidents(initialIncidents);
+  const { incidents: liveRawIncidents } = useLiveIncidents(initialIncidents);
   const initialIncidentIds = useMemo(
     () => new Set(initialIncidents.map((i) => i.id)),
     [initialIncidents],

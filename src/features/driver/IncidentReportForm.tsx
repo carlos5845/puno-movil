@@ -26,6 +26,7 @@ import {
   AIClassificationBadge,
   classifyText,
   VoiceInputButton,
+  type IncidentClassificationResult,
 } from "@/features/ai";
 import { RegionMap, type VehiclePosition } from "@/features/map";
 import { publishIncidentEvent } from "@/features/realtime";
@@ -37,7 +38,6 @@ import {
   type IncidentInput,
 } from "@/lib/schemas";
 import type {
-  AIClassification,
   Incident,
   IncidentType,
   Route,
@@ -106,7 +106,9 @@ export function IncidentReportForm({
     vehiclePosition?.lng ?? route.stops[0]?.lng ?? -70.0219;
 
   const [classifying, setClassifying] = useState(false);
-  const [aiResult, setAiResult] = useState<AIClassification | null>(null);
+  const [aiResult, setAiResult] = useState<IncidentClassificationResult | null>(
+    null,
+  );
   const [locatingGps, setLocatingGps] = useState(false);
   const [usingRealGps, setUsingRealGps] = useState(false);
   const [photoName, setPhotoName] = useState<string | null>(null);
@@ -154,10 +156,8 @@ export function IncidentReportForm({
     try {
       const result = await classifyText(text, "incidente");
       setAiResult(result);
-      const inferredType = mapTextToIncidentType(text);
-      if (inferredType) {
-        form.setValue("type", inferredType, { shouldValidate: true });
-      }
+      const inferredType = mapTextToIncidentType(text) ?? result.category;
+      form.setValue("type", inferredType, { shouldValidate: true });
       form.setValue("severity", result.severity, { shouldValidate: true });
       toast.success("Incidente clasificado. Puedes ajustar tipo o gravedad.");
     } catch {
