@@ -15,6 +15,7 @@
     "@supabase/supabase-js": "2.119.2",
     "@tanstack/react-table": "9.3.1",
     "@turf/turf": "7.4.0",
+    "@yudiel/react-qr-scanner": "2.6.0",
     "ai": "7.0.183",
     "class-variance-authority": "0.7.1",
     "cn": "0.5.2",
