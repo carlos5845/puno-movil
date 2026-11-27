@@ -30,6 +30,10 @@ import type { RegionMapProps, VehiclePosition } from "./types";
 
 const OPENFREEMAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 
+if (typeof window !== "undefined") {
+  maplibregl.setWorkerUrl("/maplibre-gl-csp-worker.js");
+}
+
 const OSM_FALLBACK_STYLE: StyleSpecification = {
   version: 8,
   sources: {
@@ -725,7 +729,11 @@ export default function RegionMapClient({
       setMapReady(true);
     };
 
+    map.on("style.load", setupLayers);
     map.on("load", setupLayers);
+    if (map.isStyleLoaded()) {
+      setupLayers();
+    }
 
     map.on("error", () => {
       if (!loadedOnce && !useFallbackStyle) {
